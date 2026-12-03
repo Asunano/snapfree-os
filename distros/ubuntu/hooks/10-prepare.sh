@@ -41,6 +41,11 @@ sed -i "s/__HOSTNAME__/$IMAGE_HOSTNAME/g" "$ROOT/etc/hosts"
 ln -sf "/usr/share/zoneinfo/$TIMEZONE" "$ROOT/etc/localtime"
 printf '%s\n' "$TIMEZONE" > "$ROOT/etc/timezone"
 sed -i "s/__USER_NAME__/$USER_NAME/g; s|__TIMEZONE__|$TIMEZONE|g" "$ROOT/etc/cloud/cloud.cfg.d/99-image.cfg"
+# GRUB 菜单标题：按发行版与版本生成，避免所有镜像都显示同一个版本号
+if [ -n "${DISTRO_LABEL:-}" ]; then
+  sed -i "s|__DISTRO_LABEL__|$DISTRO_LABEL|" "$ROOT/etc/default/grub"
+  log "引导菜单标题：$DISTRO_LABEL"
+fi
 
 # ---------- 兜底网络（不写 netplan）----------
 # reinstall 装机会生成 /etc/netplan/50-cloud-init.yaml；
@@ -183,9 +188,10 @@ fi
 # ---------- 收尾：DNS ----------
 if [ -n "$RESOLVED_UNIT" ]; then
   ln -sf ../run/systemd/resolve/stub-resolv.conf "$ROOT/etc/resolv.conf"
-else
-  printf 'nameserver %s\n' "${DNS_ADDRS%% *}" > "$ROOT/etc/resolv.conf"
-  log "未发现 systemd-resolved，已写入静态 DNS"
+elif [ -n "${DNS_ADDRS:-}" ]; then
+  : > "$ROOT/etc/resolv.conf"
+  for ns in $DNS_ADDRS; do printf 'nameserver %s\n' "$ns" >> "$ROOT/etc/resolv.conf"; done
+  log "未发现 systemd-resolved，已写入静态 DNS：$DNS_ADDRS"
 fi
 
 # ---------- 断言 ----------
@@ -219,4 +225,16 @@ fi
 if ! grep -qs 'tcp_congestion_control = bbr' "$ROOT/etc/sysctl.d/99-server.conf"; then
   printf '[!] 缺少 BBR 配置\n' >&2; exit 1
 fi
-log "校验通过：无 snapd，无 /snap，netplan 无重复定义，兜底网络就位，timesyncd 已装，首启修正与自动换源就位，BBR 配置在位"
+if grep -qs '__DISTRO_LABEL__' "$ROOT/etc/default/grub"; then
+  printf '[!] GRUB_DISTRIBUTOR 占位符未替换（引导菜单会显示 __DISTRO_LABEL__）\n' >&2; exit 1
+fi
+if ! grep -qs '^GRUB_DISTRIBUTOR="[A-Za-z]' "$ROOT/etc/default/grub"; then
+  printf '[!] GRUB_DISTRIBUTOR 未写入\n' >&2; exit 1
+fi
+if ! grep -qs '^IPv6AcceptRA=yes' "$ROOT/etc/systemd/network/99-fallback-dhcp.network"; then
+  printf '[!] 兜底网络未启用 IPv6AcceptRA（仅 IPv6 / 双栈机器会拿不到默认路由）\n' >&2; exit 1
+fi
+if ! grep -qs '^net.ipv6.conf.all.accept_ra = 2' "$ROOT/etc/sysctl.d/99-server.conf"; then
+  printf '[!] 缺少 accept_ra=2（开了 IPv6 转发后 SLAAC 会失效）\n' >&2; exit 1
+fi
+log "校验通过：无 snapd，无 /snap，netplan 无重复定义，兜底网络（v4+v6）就位，引导标题已按发行版版本生成，timesyncd 已装，首启修正与自动换源就位，BBR 配置在位"

@@ -31,6 +31,8 @@ case "$SUITE" in
 esac
 export IMAGE_NAME="${IMAGE_NAME:-debian-${_VER}-server-snapfree-$ARCH}"
 export IMAGE_HOSTNAME="${IMAGE_HOSTNAME:-debian-server}"
+# 引导菜单/GRUB_DISTRIBUTOR 用的发行版标签（构建期写进 /etc/default/grub）
+export DISTRO_LABEL="${DISTRO_LABEL:-Debian ${_VER} (${SUITE}) no-snap}"
 
 # ---- 磁盘 ----
 export IMG_SIZE="${IMG_SIZE:-10G}"
@@ -50,7 +52,7 @@ export WITH_DOCKER="${WITH_DOCKER:-0}"
 export WITH_OPS="${WITH_OPS:-1}"
 export WITH_QGA="${WITH_QGA:-1}"
 export WITH_FIRMWARE="${WITH_FIRMWARE:-0}"
-export DNS_ADDRS="${DNS_ADDRS-223.5.5.5 119.29.29.29}"
+export DNS_ADDRS="${DNS_ADDRS-223.5.5.5 119.29.29.29 2400:3200::1 2402:4e00::}"
 
 # ---- 容器构建 ----
 export DOCKER_IMAGE="${DOCKER_IMAGE:-debian:13}"

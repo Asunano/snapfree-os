@@ -198,8 +198,10 @@ https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server
 | inotify | `max_user_watches=524288`、`max_user_instances=1024` |
 | 时间同步 | `systemd-timesyncd` + 国内 NTP，时区 `Asia/Shanghai` |
 | 后台任务 | `apt-daily`、`apt-daily-upgrade`、`motd-news` 定时器禁用并 mask |
+| IPv6 | 兜底网络 `DHCP=yes` + `IPv6AcceptRA=yes`（SLAAC/DHCPv6），`accept_ra=2` 保证开转发后仍接受 RA；DNS 默认 v4+v6 各一组 |
+| 引导标题 | `GRUB_DISTRIBUTOR` 按发行版与版本生成（如 `Ubuntu 24.04 LTS (no-snap)`、`Debian 13 (trixie) no-snap`） |
 
-构建期断言（任一不满足即中断构建）：无 snapd 与 `/snap`；`ubuntu.sources` / `debian.sources` 存在且含 `URIs:`；`sf-firstboot.service` 与 `99-limits.conf` 存在；首启脚本可执行；`tcp_congestion_control = bbr`。
+构建期断言（任一不满足即中断构建）：无 snapd 与 `/snap`；`ubuntu.sources` / `debian.sources` 存在且含 `URIs:`；`sf-firstboot.service` 与 `99-limits.conf` 存在；首启脚本可执行；`tcp_congestion_control = bbr`；`GRUB_DISTRIBUTOR` 已按发行版生成且无占位符残留；兜底网络含 `IPv6AcceptRA=yes`；sysctl 含 `accept_ra = 2`。
 
 ## 首次启动行为
 

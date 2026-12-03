@@ -1,10 +1,20 @@
-# 网络兜底：systemd-networkd 直接 DHCP，与 netplan 生成配置可共存（不会像 netplan 那样“重复定义”报错）
+# 网络兜底：systemd-networkd 直接 DHCP（v4 + v6），与 netplan 生成配置可共存
+# IPv6 说明：DHCP=yes 同时启用 DHCPv4 与 DHCPv6；SLAAC 需要 IPv6AcceptRA=yes，
+# 否则在仅 IPv6 / 双栈的机器上拿不到 IPv6 默认路由。
 [Match]
 Name=en* eth* e*
 
 [Network]
 DHCP=yes
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
 DNS=__DNS_ADDRS__
 
 [DHCPv4]
 ClientIdentifier=mac
+
+[DHCPv6]
+UseDNS=yes
+
+[IPv6AcceptRA]
+UseDNS=yes
