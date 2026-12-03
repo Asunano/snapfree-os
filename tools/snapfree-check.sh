@@ -150,7 +150,7 @@ if have netplan; then
     bad "netplan generate 报错：$(netplan generate 2>&1 | head -2 | tr '\n' ' ')"
   fi
 fi
-[ -f /etc/systemd/network/99-fallback-dhcp.network ] \
+[ -f /usr/lib/systemd/network/90-sf-fallback.network ] \
   && ok "systemd-networkd 兜底配置存在" \
   || info "无 networkd 兜底配置（纯 netplan 场景正常）"
 RENDERER=$(grep -rhoE 'renderer: *[a-zA-Z]+' /etc/netplan/*.yaml 2>/dev/null | awk '{print $2}' | sort -u | tr '\n' ' ')

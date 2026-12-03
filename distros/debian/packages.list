@@ -31,6 +31,8 @@ gnupg
 # ifupdown 的 dhcp 方法需要独立 DHCP 客户端；trans.sh 会装 ifupdown 但不保证
 # 客户端在位，缺了就会出现 eth0 DOWN、无 IPv4、无默认路由
 isc-dhcp-client
+# 装完后 trans.sh 会把网络切回 ifupdown；预装一份，装失败时也有 ifup 可用
+ifupdown
 
 # ---- 账户 / 区域 / 日志 ----
 sudo

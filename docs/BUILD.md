@@ -105,7 +105,7 @@ cd distros/debian && SUITE=bookworm bash ./build.sh       # Debian 12
 | `usr/local/bin/sf-firstboot` | 时区/对时、选源、swap 分档 |
 | `usr/local/bin/sf-mirror-auto` | 按地区选源（三级 IP 识别） |
 | `usr/local/bin/apt-mirror` | 手动换源，自动识别 `ubuntu.sources` / `debian.sources` |
-| `etc/systemd/network/99-fallback-dhcp.network` | networkd 兜底 DHCP（与 netplan 共存，不重复定义网卡） |
+| `usr/lib/systemd/network/90-sf-fallback.network` | networkd 兜底 DHCP（放在最低优先级目录，netplan 生成配置优先） |
 
 `files/**` 由 `10-prepare.sh` 直接 `cp -a` 到 rootfs 根。
 

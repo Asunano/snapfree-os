@@ -1,0 +1,24 @@
+# 网络兜底：systemd-networkd 直接 DHCP（v4 + v6）
+# 放在 /usr/lib/systemd/network（最低优先级目录）：
+#   - netplan 生成的是 /run/systemd/network/10-netplan-*.network，优先级更高，
+#     静态 IP / 自定义 DNS 不会被本文件覆盖；
+#   - 只有在没有任何别的配置接管这块网卡时，本文件才生效。
+# IPv6 说明：DHCP=yes 同时启用 DHCPv4 与 DHCPv6；SLAAC 需要 IPv6AcceptRA=yes，
+# 否则在仅 IPv6 / 双栈的机器上拿不到 IPv6 默认路由。
+[Match]
+Name=en* eth* e*
+
+[Network]
+DHCP=yes
+IPv6AcceptRA=yes
+LinkLocalAddressing=ipv6
+DNS=__DNS_ADDRS__
+
+[DHCPv4]
+ClientIdentifier=mac
+
+[DHCPv6]
+UseDNS=yes
+
+[IPv6AcceptRA]
+UseDNS=yes

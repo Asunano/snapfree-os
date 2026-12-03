@@ -70,6 +70,26 @@ if ! net_has_route; then
   else
     logger -t sf-firstboot "network still down; original config kept at /etc/network/interfaces.sf-bak"
   fi
+  # 自愈成功但可能只是一次性 lease，补一份持久配置，保证重启后还在
+  if net_has_route; then
+    PERSISTED=0
+    if command -v ifup >/dev/null 2>&1 && grep -qs '^iface .* inet dhcp' /etc/network/interfaces 2>/dev/null; then
+      systemctl enable networking >/dev/null 2>&1 || true
+      PERSISTED=1
+    fi
+    if [ "$PERSISTED" = "0" ] && [ -e /lib/systemd/system/systemd-networkd.service ]; then
+      mkdir -p /etc/systemd/network
+      for i in $(net_ifaces); do
+        if ! ip -4 -o addr show dev "$i" scope global 2>/dev/null | grep -q .; then continue; fi
+        if [ ! -e "/etc/systemd/network/10-sf-rescue-$i.network" ]; then
+          printf '[Match]\nName=%s\n\n[Network]\nDHCP=yes\nIPv6AcceptRA=yes\n' "$i" \
+            > "/etc/systemd/network/10-sf-rescue-$i.network"
+          logger -t sf-firstboot "wrote persistent networkd config for $i"
+        fi
+      done
+      systemctl enable --now systemd-networkd >/dev/null 2>&1 || true
+    fi
+  fi
 fi
 
 # 0b. DNS：resolv.conf 里没有 nameserver 时补静态双栈 DNS，否则照样解析失败
@@ -143,6 +163,12 @@ if [ "$DO_SWAP" = "1" ]; then
       fi
     fi
   fi
+fi
+
+# 网络仍未通时保留服务，下次启动继续自愈（否则标记一写就再也不重试）
+if ! net_has_route; then
+  logger -t sf-firstboot "still no default route; keep sf-firstboot enabled for retry"
+  exit 0
 fi
 
 mkdir -p /var/lib

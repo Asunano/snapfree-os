@@ -51,8 +51,9 @@ fi
 # reinstall 装机会生成 /etc/netplan/50-cloud-init.yaml；
 # 镜像再放一份 netplan 会让同一网卡被定义两次，netplan 直接报错，
 # 整份网络配置都不生效（表现为装完 ping 不通、SSH 连不上）。
-# 所以这里只放 systemd-networkd 的兜底配置，能与 netplan 共存。
-NC="$ROOT/etc/systemd/network/99-fallback-dhcp.network"
+# 所以这里只放 systemd-networkd 的兜底配置，且放在 /usr/lib/systemd/network
+# （最低优先级），保证 netplan 生成的配置优先，只有它缺失时才由兜底接管。
+NC="$ROOT/usr/lib/systemd/network/90-sf-fallback.network"
 mkdir -p "$(dirname "$NC")"
 if [ -n "${DNS_ADDRS:-}" ]; then
   sed -i "s|__DNS_ADDRS__|$DNS_ADDRS|" "$NC"
@@ -210,8 +211,11 @@ fi
 if [ -e "$ROOT/etc/netplan/10-image.yaml" ]; then
   printf '[!] 镜像里不应再有 netplan 兜底文件（会与安装器生成的 50-cloud-init.yaml 冲突）\n' >&2; exit 1
 fi
-if [ ! -e "$ROOT/etc/systemd/network/99-fallback-dhcp.network" ]; then
+if [ ! -e "$ROOT/usr/lib/systemd/network/90-sf-fallback.network" ]; then
   printf '[!] 缺兜底网络配置\n' >&2; exit 1
+fi
+if ls "$ROOT"/etc/systemd/network/*.network >/dev/null 2>&1; then
+  printf '[!] /etc/systemd/network 下不应有 .network（优先级高于 netplan，会覆盖静态 IP / DNS）\n' >&2; exit 1
 fi
 if ! chroot "$ROOT" dpkg-query -W -f='${db:Status-Status}' systemd-timesyncd 2>/dev/null | grep -q installed; then
   printf '[!] systemd-timesyncd 未安装（时间同步会缺失）\n' >&2; exit 1
@@ -237,10 +241,10 @@ fi
 if ! grep -qs '^GRUB_DISTRIBUTOR="[A-Za-z]' "$ROOT/etc/default/grub"; then
   printf '[!] GRUB_DISTRIBUTOR 未写入\n' >&2; exit 1
 fi
-if ! grep -qs '^IPv6AcceptRA=yes' "$ROOT/etc/systemd/network/99-fallback-dhcp.network"; then
+if ! grep -qs '^IPv6AcceptRA=yes' "$ROOT/usr/lib/systemd/network/90-sf-fallback.network"; then
   printf '[!] 兜底网络未启用 IPv6AcceptRA（仅 IPv6 / 双栈机器会拿不到默认路由）\n' >&2; exit 1
 fi
 if ! grep -qs '^net.ipv6.conf.all.accept_ra = 2' "$ROOT/etc/sysctl.d/99-server.conf"; then
   printf '[!] 缺少 accept_ra=2（开了 IPv6 转发后 SLAAC 会失效）\n' >&2; exit 1
 fi
-log "校验通过：无 snapd，无 /snap，netplan 无重复定义，兜底网络（v4+v6）就位，引导标题已按发行版版本生成，timesyncd 已装，首启修正与自动换源就位，BBR 配置在位"
+log "校验通过：无 snapd，无 /snap，netplan 无重复定义，兜底网络（v4+v6，低优先级）就位，引导标题已按发行版版本生成，timesyncd 已装，首启修正与自动换源就位，BBR 配置在位"
