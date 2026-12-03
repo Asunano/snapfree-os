@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # ============================================================
 #  首启一次性修正（执行完写标记并自我禁用，之后不再跑）
+#   0) 网络：无默认路由 / 无 DNS 时逐级自愈
 #   1) 时区：reinstall 的 trans.sh 会 systemd-firstboot --timezone=Etc/UTC，
 #      这里按 /etc/sf-image.conf 的 TIMEZONE 改回来
 #   2) apt 源：按出口 IP 所在地区自动选国内镜像/官方源
@@ -16,6 +17,69 @@ cfg(){ awk -F= -v k="$1" '$1==k{sub(/^[^=]*=/,""); print; exit}' "$CONF" 2>/dev/
 
 TZ_WANT=$(cfg TIMEZONE); TZ_WANT="${TZ_WANT:-Asia/Shanghai}"
 SWAP_MODE=$(cfg SWAP_MODE); SWAP_MODE="${SWAP_MODE:-auto}"
+
+# ---------- 0. 网络自愈（装机后网卡没起来 / 解析不了域名时兜底） ----------
+# 背景：reinstall 的 trans.sh 在 Debian 上会切回 ifupdown。如果 DHCP 客户端缺失，
+# 或生成的 /etc/network/interfaces 里网卡名与实际不一致，装机后就会出现
+# eth0 DOWN、无 IPv4、无默认路由，表现为 DNS 解析失败甚至完全断网。这里逐级兜底。
+net_has_route(){
+  ip route show default 2>/dev/null | grep -q . && return 0
+  ip -6 route show default 2>/dev/null | grep -q . && return 0
+  return 1
+}
+net_ifaces(){ ls /sys/class/net 2>/dev/null | grep -v '^lo$' || true; }
+
+if ! net_has_route; then
+  logger -t sf-firstboot "no default route, attempting network recovery"
+  for i in $(net_ifaces); do ip link set dev "$i" up 2>/dev/null || true; done
+
+  # a) ifupdown：实际网卡不在 interfaces 里时补一个 dhcp stanza（文件不存在就建）
+  IFACES_FILE=/etc/network/interfaces
+  if [ ! -e "$IFACES_FILE" ]; then
+    mkdir -p /etc/network
+    printf 'auto lo\niface lo inet loopback\n' > "$IFACES_FILE"
+  fi
+  cp -a "$IFACES_FILE" "$IFACES_FILE.sf-bak" 2>/dev/null || true
+  for i in $(net_ifaces); do
+    if ! awk -v n="$i" '$1=="iface" && $2==n {f=1} END{exit !f}' "$IFACES_FILE"; then
+      printf '\nauto %s\niface %s inet dhcp\n' "$i" "$i" >> "$IFACES_FILE"
+      logger -t sf-firstboot "appended dhcp stanza for $i"
+    fi
+  done
+  if command -v ifup >/dev/null 2>&1; then timeout 30 ifup -a >/dev/null 2>&1 || true; fi
+
+  # b) systemd-networkd / netplan（Ubuntu 走这条）
+  if command -v networkctl >/dev/null 2>&1 && systemctl is-enabled --quiet systemd-networkd 2>/dev/null; then
+    systemctl start systemd-networkd >/dev/null 2>&1 || true
+    networkctl reconfigure >/dev/null 2>&1 || true
+    sleep 3
+  fi
+  if command -v netplan >/dev/null 2>&1; then netplan apply >/dev/null 2>&1 || true; fi
+
+  # c) 直接调 DHCP 客户端，绕过 ifupdown
+  if ! net_has_route; then
+    for i in $(net_ifaces); do
+      timeout 20 dhclient -1 -4 "$i" >/dev/null 2>&1 || true
+      timeout 12 dhclient -1 -6 "$i" >/dev/null 2>&1 || true
+      timeout 15 udhcpc -i "$i" -q -n >/dev/null 2>&1 || true
+    done
+  fi
+
+  if net_has_route; then
+    logger -t sf-firstboot "network recovered: $(ip -4 -o addr show scope global 2>/dev/null | awk '{print $2" "$4}' | paste -sd';' - || true)"
+  else
+    logger -t sf-firstboot "network still down; original config kept at /etc/network/interfaces.sf-bak"
+  fi
+fi
+
+# 0b. DNS：resolv.conf 里没有 nameserver 时补静态双栈 DNS，否则照样解析失败
+if ! grep -qs '^nameserver ' /etc/resolv.conf 2>/dev/null; then
+  if [ -L /etc/resolv.conf ] && [ ! -s /etc/resolv.conf ]; then rm -f /etc/resolv.conf; fi
+  if [ ! -L /etc/resolv.conf ]; then
+    printf 'nameserver %s\n' 223.5.5.5 119.29.29.29 2400:3200::1 2402:4e00:: > /etc/resolv.conf
+    logger -t sf-firstboot "resolv.conf rewritten with dual-stack DNS"
+  fi
+fi
 
 # ---------- 1. 时区 ----------
 if [ -e "/usr/share/zoneinfo/$TZ_WANT" ]; then
