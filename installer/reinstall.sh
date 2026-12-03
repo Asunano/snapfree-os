@@ -15,11 +15,17 @@ sf_catalog=$sf_repo/catalog/catalog.tsv
 
 # [snapfree] 自愈：部分加速站（losn / drxian）会改写文件内容里的 GitHub 链接，
 # 有的直接改成 127.0.0.1，这样跑下去必然失败。检测到就换原始脚本重新执行。
+# [snapfree] 自愈：部分加速站（losn / drxian）会改写文件内容里的 GitHub 链接，
+# 有的直接改成 127.0.0.1，这样跑下去必然失败。检测到就换原始脚本重新执行。
+# 注意：这里的 GitHub 主机名必须用拼接构造，否则它也会被改写站点一并改写。
 sf_selfheal() {
     [ -n "${SF_SELFHEAL:-}" ] && return 0
+    _gh="https://raw.githu""busercontent.com"
     _ok=1
-    case "$confhome" in https://raw.githubusercontent.com/*) ;; *) _ok=0 ;; esac
-    case "$sf_repo" in https://raw.githubusercontent.com/*) ;; *) _ok=0 ;; esac
+    case "$confhome" in *://*://*) _ok=0 ;; esac
+    case "$sf_repo" in *://*://*) _ok=0 ;; esac
+    case "$confhome" in "$_gh"/*) ;; *) _ok=0 ;; esac
+    case "$sf_repo" in "$_gh"/*) ;; *) _ok=0 ;; esac
     if [ "$_ok" = 1 ]; then
         return 0
     fi
@@ -34,16 +40,16 @@ sf_selfheal() {
         _heal=/tmp/reinstall.clean.sh
     fi
     for _u in \
-        https://raw.githubusercontent.com/Asunano/snapfree-os/main/installer/reinstall.sh \
-        https://gh-proxy.com/https://raw.githubusercontent.com/Asunano/snapfree-os/main/installer/reinstall.sh \
-        https://cdn.jsdelivr.net/gh/Asunano/snapfree-os@main/installer/reinstall.sh; do
+        "$_gh/Asunano/snapfree-os/main/installer/reinstall.sh" \
+        "https://gh-proxy.com/$_gh/Asunano/snapfree-os/main/installer/reinstall.sh" \
+        "https://cdn.jsdelivr.net/gh/Asunano/snapfree-os@main/installer/reinstall.sh"; do
         if command -v curl >/dev/null 2>&1; then
             curl -fsSL --max-time 30 "$_u" -o "$_heal" || true
         else
             wget -q --timeout=30 -O "$_heal" "$_u" || true
         fi
         if [ -s "$_heal" ] && grep -q '^SCRIPT_VERSION=' "$_heal" &&
-            ! grep -q '://127\.0\.0\.1/https://\|://localhost/https://' "$_heal"; then
+            ! grep -q '://127\.0\.0\.1/https://' "$_heal"; then
             echo "已获取干净脚本：$_u" >&2
             if command -v bash >/dev/null 2>&1; then
                 exec bash "$_heal" "$@"
@@ -53,7 +59,7 @@ sf_selfheal() {
         fi
     done
     echo '所有源都拿不到干净脚本，请直接运行：' >&2
-    echo '  bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/Asunano/snapfree-os/main/installer/reinstall.sh)' >&2
+    echo "  bash <(curl -fsSL https://gh-proxy.com/$_gh/Asunano/snapfree-os/main/installer/reinstall.sh)" >&2
     exit 1
 }
 sf_selfheal "$@"
