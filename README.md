@@ -198,6 +198,7 @@ https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server
 | inotify | `max_user_watches=524288`、`max_user_instances=1024` |
 | 时间同步 | `systemd-timesyncd` + 国内 NTP，时区 `Asia/Shanghai` |
 | 后台任务 | `apt-daily`、`apt-daily-upgrade`、`motd-news` 定时器禁用并 mask |
+| 网络兜底 | Debian 预装 `isc-dhcp-client`；首启脚本在无默认路由时按 ifupdown（给实际网卡补 dhcp stanza）→ networkd/netplan → `dhclient`/`udhcpc` 逐级自愈，无 nameserver 时补双栈 DNS |
 | IPv6 | 兜底网络 `DHCP=yes` + `IPv6AcceptRA=yes`（SLAAC/DHCPv6），`accept_ra=2` 保证开转发后仍接受 RA；DNS 默认 v4+v6 各一组 |
 | 引导标题 | `GRUB_DISTRIBUTOR` 按发行版与版本生成（如 `Ubuntu 24.04 LTS (no-snap)`、`Debian 13 (trixie) no-snap`） |
 
