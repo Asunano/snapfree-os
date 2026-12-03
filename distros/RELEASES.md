@@ -32,3 +32,9 @@ https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server
 - 手动：Actions 里跑 `image-build`；或推入 commit 且 message 包含 `[publish]`
 
 发布前必须先过四套冒烟启动（`needs: [build, smoke]`），冒烟失败则不发布。
+
+## 引导标题与网络适配
+
+- 引导菜单标题由 `GRUB_DISTRIBUTOR` 在构建期按发行版与版本写入，例如 `Ubuntu 24.04 LTS (no-snap)`、`Debian 12 (bookworm) no-snap`，四套镜像不再共用同一条文案。
+- 网络侧同时支持 IPv4、IPv6 与双栈：兜底网络启用 `IPv6AcceptRA`（SLAAC）与 DHCPv6，DNS 默认给出 v4/v6 各一组；`sysctl` 在开启 IPv6 转发的同时保留 `accept_ra=2`，避免仅 IPv6 机器丢掉默认路由。
+- 以上两项均为构建期断言，缺任一项构建直接失败。
