@@ -25,6 +25,9 @@
 
 顺序只决定探测先后，最终按实际速度选，谁快用谁。
 
+> [!CAUTION]
+> `mirror-one.losn.cc` 与 `mirror.drxian.qzz.io` 会**改写文本文件内容**：把 `.sh` 里的 GitHub 链接替换成自己的地址（实测为 `https://127.0.0.1/…`）。所以只把它们用于下载 qcow2 等二进制产物；拉取 `.sh` 必须用 GitHub 直连或 `gh-proxy.com`（原样透传）。
+
 真实下载地址 = 前缀 + 原 URL，例如：
 
 ```text

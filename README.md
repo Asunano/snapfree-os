@@ -70,8 +70,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Asunano/snapfree-os/main/ins
 国内服务器（走加速站）：
 
 ```bash
-bash <(curl -fsSL https://mirror-one.losn.cc/https://raw.githubusercontent.com/Asunano/snapfree-os/main/installer/reinstall.sh)
+bash <(curl -fsSL https://gh-proxy.com/https://raw.githubusercontent.com/Asunano/snapfree-os/main/installer/reinstall.sh)
 ```
+
+> [!WARNING]
+> 不要用会**改写文件内容**的加速站拉安装器。`mirror-one.losn.cc`、`mirror.drxian.qzz.io` 会把脚本里的 GitHub 链接改写成自己的地址（实测变成 `https://127.0.0.1/…`），跑起来只会报 `Failed to connect to 127.0.0.1`。拉 `.sh` 只用 GitHub 直连或 `gh-proxy.com`，这两个站只用于下载 qcow2 这类二进制产物。
+>
+> 已经这么跑过一次也不用手动抢救：安装器会自检发现链接被改写，自动改用原始脚本重新执行。
 
 ## 交互安装
 
@@ -217,6 +222,9 @@ https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server
 地区判定多级兜底，命中任一即视为国内：`_loc` → `api.ip.sb/geoip` → `ipinfo.io/country` → `qualcomm cdn-cgi/trace`。
 
 候选站（顺序仅决定测速先后）：`mirror-one.losn.cc`、`mirror.drxian.qzz.io`、`v4.gh-proxy.org`、`axisnow.gh-proxy.org`。
+
+> [!CAUTION]
+> `mirror-one.losn.cc` 与 `mirror.drxian.qzz.io` 会**改写文本文件内容**：把 `.sh` 里的 GitHub 链接替换成自己的地址（实测为 `https://127.0.0.1/…`）。所以只把它们用于下载 qcow2 等二进制产物；拉取 `.sh` 必须用 GitHub 直连或 `gh-proxy.com`（原样透传）。
 
 测速方式与限制：
 
