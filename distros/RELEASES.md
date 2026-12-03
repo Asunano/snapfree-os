@@ -38,5 +38,6 @@ https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server
 - 引导菜单标题由 `GRUB_DISTRIBUTOR` 在构建期按发行版与版本写入，例如 `Ubuntu 24.04 LTS (no-snap)`、`Debian 12 (bookworm) no-snap`，四套镜像不再共用同一条文案。
 - 网络侧同时支持 IPv4、IPv6 与双栈：兜底网络启用 `IPv6AcceptRA`（SLAAC）与 DHCPv6，DNS 默认给出 v4/v6 各一组；`sysctl` 在开启 IPv6 转发的同时保留 `accept_ra=2`，避免仅 IPv6 机器丢掉默认路由。
 - 以上两项均为构建期断言，缺任一项构建直接失败。
-- Debian 预装 `isc-dhcp-client`：reinstall 在 Debian 上会切回 ifupdown，缺 DHCP 客户端会出现 eth0 DOWN、无 IPv4。
-- 首启脚本自带网络自愈：无默认路由时依次尝试 ifupdown（给实际网卡补 dhcp stanza）→ networkd/netplan → `dhclient`/`udhcpc`；resolv.conf 无 nameserver 时补双栈 DNS。
+- Debian 预装 `isc-dhcp-client` + `ifupdown`：reinstall 在 Debian 上会切回 ifupdown，缺 DHCP 客户端会出现 eth0 DOWN、无 IPv4。
+- 兜底 networkd 配置放在 `/usr/lib/systemd/network`（最低优先级）：netplan 生成在 `/run/systemd/network` 的配置优先，静态 IP 与自定 DNS 不会被覆盖，只有无人接管网卡时才由兜底生效。
+- 首启脚本自带网络自愈：无默认路由时依次尝试 ifupdown（给实际网卡补 dhcp stanza）→ networkd/netplan → `dhclient`/`udhcpc`；成功后补一份持久配置；仍未通则不写完成标记，下次启动继续重试。resolv.conf 无 nameserver 时补双栈 DNS。
