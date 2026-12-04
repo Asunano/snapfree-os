@@ -11,28 +11,20 @@ permissions:
   issues: write
 
 jobs:
-  build:
+  probe:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
-
-      - name: 释放磁盘空间
-        run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
-                       /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
-          sudo docker image prune -af || true
-          sudo apt-get clean
 
       - name: 安装构建依赖
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends \
-            mmdebstrap qemu-utils dosfstools parted gdisk e2fsprogs util-linux
+          sudo apt-get install -y -qq --no-install-recommends mmdebstrap
 
-      - name: 构建 ubuntu-24.04
-        id: build
+      - name: 只构建 rootfs 并检查 shim/signed-grub
+        id: probe
         continue-on-error: true
         shell: bash
         working-directory: distros/ubuntu
@@ -48,31 +40,28 @@ jobs:
             GUEST_MIRROR="$IN_MIRROR" \
             GUEST_MIRROR_CN="$IN_GUEST_CN" \
             GUEST_MIRROR_DEFAULT="$IN_MIRROR" \
-            MIRROR_AUTO=1 \
-            SWAP_MODE=auto \
-            WITH_DOCKER=0 \
-            WITH_OPS=1 \
-            WITH_QGA=1 \
-            WITH_FIRMWARE=0 \
-            bash ./build.sh 2>&1 | tee build.log
+            MIRROR_AUTO=1 SWAP_MODE=auto \
+            WITH_DOCKER=0 WITH_OPS=1 WITH_QGA=1 WITH_FIRMWARE=0 \
+            bash ./scripts/10-rootfs.sh 2>&1 | tee rootfs.log
+          echo "=== 所有 shim / signed grub / efibootmgr 相关文件 ==="
+          tar -tavf work/rootfs.tar 2>/dev/null | grep -iE 'shim|signed|efibootmgr' | head -40 || true
+          echo "=== dpkg 里这三个包的状态 ==="
+          tar -xOf work/rootfs.tar ./var/lib/dpkg/status 2>/dev/null |
+            awk '/^Package: /{p=$2} p=="shim-signed"||p=="grub-efi-amd64-signed"||p=="efibootmgr"{if(/^(Package|Status|Version):/)print} ' | head -20 || true
+          echo "=== x86_64-efi-signed 目录 ==="
+          tar -tf work/rootfs.tar 2>/dev/null | grep -E 'x86_64-efi-signed|/shim/' | head -20 || true
 
-      - name: 回贴日志到 issue
+      - name: 回贴结果到 issue
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set +e
           {
-            echo "**diag ubuntu-24.04**：${{ steps.build.outcome }}（run ${{ github.run_id }}）"
+            echo "**diag2 ubuntu-24.04 rootfs 探测**：${{ steps.probe.outcome }}（run ${{ github.run_id }}）"
             echo
             echo '```'
-            tail -c 6000 distros/ubuntu/build.log 2>/dev/null
+            tail -c 5000 distros/ubuntu/rootfs.log 2>/dev/null
             echo '```'
           } > /tmp/c.md
           gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -F body=@/tmp/c.md
-
-      - name: 失败即退出
-        if: steps.build.outcome != 'success'
-        run: |
-          echo "构建失败，日志已回贴到 issue" >&2
-          exit 1
