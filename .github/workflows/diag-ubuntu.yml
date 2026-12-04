@@ -1,0 +1,78 @@
+name: diag-ubuntu
+
+on:
+  push:
+    paths:
+      - ".github/workflows/diag-ubuntu.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: 释放磁盘空间
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                       /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/share/swift
+          sudo docker image prune -af || true
+          sudo apt-get clean
+
+      - name: 安装构建依赖
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends \
+            mmdebstrap qemu-utils dosfstools parted gdisk e2fsprogs util-linux
+
+      - name: 构建 ubuntu-24.04
+        id: build
+        continue-on-error: true
+        shell: bash
+        working-directory: distros/ubuntu
+        env:
+          IN_SUITE: noble
+          IN_MIRROR: http://archive.ubuntu.com/ubuntu
+          IN_GUEST_CN: https://mirrors.aliyun.com/ubuntu
+        run: |
+          set -o pipefail
+          sudo env \
+            SUITE="$IN_SUITE" \
+            MIRROR="$IN_MIRROR" \
+            GUEST_MIRROR="$IN_MIRROR" \
+            GUEST_MIRROR_CN="$IN_GUEST_CN" \
+            GUEST_MIRROR_DEFAULT="$IN_MIRROR" \
+            MIRROR_AUTO=1 \
+            SWAP_MODE=auto \
+            WITH_DOCKER=0 \
+            WITH_OPS=1 \
+            WITH_QGA=1 \
+            WITH_FIRMWARE=0 \
+            bash ./build.sh 2>&1 | tee build.log
+
+      - name: 回贴日志到 issue
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +e
+          {
+            echo "**diag ubuntu-24.04**：${{ steps.build.outcome }}（run ${{ github.run_id }}）"
+            echo
+            echo '```'
+            tail -c 6000 distros/ubuntu/build.log 2>/dev/null
+            echo '```'
+          } > /tmp/c.md
+          gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -F body=@/tmp/c.md
+
+      - name: 失败即退出
+        if: steps.build.outcome != 'success'
+        run: |
+          echo "构建失败，日志已回贴到 issue" >&2
+          exit 1
