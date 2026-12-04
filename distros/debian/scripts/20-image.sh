@@ -93,9 +93,13 @@ grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --uefi-se
 
 # Secure Boot 链兜底：未签名 grub 在开启 Secure Boot 的固件上会被直接拒绝（表现为开机黑屏）。
 # 链条是 shim（微软签名）-> grub（发行版签名）-> 内核，前两级都必须是签名版本。
-SHIM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'shimx64\.efi\.signed$' || true)
-SHIM_MM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'mmx64\.efi\.signed$' || true)
-SGRUB=$(dpkg -L grub-efi-amd64-signed 2>/dev/null | grep -m1 'grubx64\.efi\.signed$' || true)
+# 按固定路径探测：Ubuntu 的 shimx64.efi.signed 是 update-alternatives 软链，
+# 不在 dpkg -L 的包文件列表里，只能直接看实际文件
+pick(){ for f in "$@"; do if [ -s "$f" ]; then printf '%s
+' "$f"; return 0; fi; done; return 1; }
+SHIM=$(pick /usr/lib/shim/shimx64.efi.signed /usr/lib/shim/shimx64.efi.signed.latest /usr/lib/shim/shimx64.efi) || true
+SHIM_MM=$(pick /usr/lib/shim/mmx64.efi.signed /usr/lib/shim/mmx64.efi) || true
+SGRUB=$(pick /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed /usr/lib/grub/x86_64-efi-signed/grubx64.efi) || true
 if [ -z "$SHIM" ] || [ -z "$SGRUB" ]; then
   echo "[!] 缺 shim-signed / grub-efi-amd64-signed：Secure Boot 打开的固件会拒绝启动" >&2
   exit 1
