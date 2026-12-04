@@ -83,9 +83,41 @@ mkdir -p /boot/grub
 grub-mkconfig -o /boot/grub/grub.cfg
 
 # UEFI：正常条目（--no-nvram 不写虚拟机 NVRAM）+ 固件兜底路径
+# --uefi-secure-boot：让 grub-install 直接铺 shim + 已签名 grub；不支持则退回未签名
 grub-install --target=x86_64-efi --efi-directory=/boot/efi \
-             --bootloader-id="$GRUB_ID" --no-nvram
-grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
+             --bootloader-id="$GRUB_ID" --no-nvram --uefi-secure-boot ||
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi \
+               --bootloader-id="$GRUB_ID" --no-nvram
+grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --uefi-secure-boot ||
+  grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable
+
+# Secure Boot 链兜底：未签名 grub 在开启 Secure Boot 的固件上会被直接拒绝（表现为开机黑屏）。
+# 链条是 shim（微软签名）-> grub（发行版签名）-> 内核，前两级都必须是签名版本。
+SHIM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'shimx64\.efi\.signed$' || true)
+SHIM_MM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'mmx64\.efi\.signed$' || true)
+SGRUB=$(dpkg -L grub-efi-amd64-signed 2>/dev/null | grep -m1 'grubx64\.efi\.signed$' || true)
+if [ -z "$SHIM" ] || [ -z "$SGRUB" ]; then
+  echo "[!] 缺 shim-signed / grub-efi-amd64-signed：Secure Boot 打开的固件会拒绝启动" >&2
+  exit 1
+fi
+case "$GRUB_ID" in
+debian | ubuntu)
+  install -m 0644 "$SHIM" "/boot/efi/EFI/$GRUB_ID/shimx64.efi"
+  install -m 0644 "$SGRUB" "/boot/efi/EFI/$GRUB_ID/grubx64.efi"
+  install -m 0644 "$SHIM" /boot/efi/EFI/BOOT/BOOTX64.EFI
+  install -m 0644 "$SGRUB" /boot/efi/EFI/BOOT/grubx64.efi
+  install -m 0644 "/boot/efi/EFI/$GRUB_ID/grub.cfg" /boot/efi/EFI/BOOT/grub.cfg
+  if [ -n "$SHIM_MM" ]; then
+    install -m 0644 "$SHIM_MM" "/boot/efi/EFI/$GRUB_ID/mmx64.efi"
+    install -m 0644 "$SHIM_MM" /boot/efi/EFI/BOOT/mmx64.efi
+  fi
+  echo "Secure Boot 链：EFI/$GRUB_ID/{shimx64,grubx64}.efi + EFI/BOOT/BOOTX64.EFI=shim"
+  ;;
+*)
+  echo "[!] GRUB_ID=$GRUB_ID 不是厂商目录，保留未签名 grub"
+  ;;
+esac
+ls -l "/boot/efi/EFI/$GRUB_ID" /boot/efi/EFI/BOOT
 
 # BIOS：写进 GPT bios-boot 分区
 grub-install --target=i386-pc --boot-directory=/boot --recheck "$LOOPDEV"

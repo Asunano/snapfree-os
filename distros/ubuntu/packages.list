@@ -29,7 +29,7 @@ wget
 ca-certificates
 gnupg
 
-# ---- 账户 / 区域 / 日得 ----
+# ---- 账户 / 区域 / 日志 ----
 sudo
 locales
 tzdata
@@ -50,6 +50,12 @@ grub2-common
 grub-efi-amd64-bin
 grub-pc
 grub-pc-bin
+# UEFI Secure Boot：shim 是微软签名的第一级，grub 必须用已签名版本，
+# 缺了在开启 Secure Boot 的固件（品牌服务器默认开）上会被直接拒绝启动
+shim-signed
+grub-efi-amd64-signed
+# UEFI 引导项管理：写 NVRAM 条目 / 调整启动顺序
+efibootmgr
 initramfs-tools
 linux-image-generic
 
