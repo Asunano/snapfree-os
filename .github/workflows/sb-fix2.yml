@@ -1,0 +1,52 @@
+name: sb-fix2
+
+on:
+  push:
+    paths:
+      - ".github/workflows/sb-fix2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: 改写探测逻辑
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib
+          OLD = """SHIM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'shimx64\.efi\.signed$' || true)
+          SHIM_MM=$(dpkg -L shim-signed 2>/dev/null | grep -m1 'mmx64\.efi\.signed$' || true)
+          SGRUB=$(dpkg -L grub-efi-amd64-signed 2>/dev/null | grep -m1 'grubx64\.efi\.signed$' || true)
+          """
+          NEW = """# 按固定路径探测：Ubuntu 的 shimx64.efi.signed 是 update-alternatives 软链，
+          # 不在 dpkg -L 的包文件列表里，只能直接看实际文件
+          pick(){ for f in "$@"; do if [ -s "$f" ]; then printf '%s\n' "$f"; return 0; fi; done; return 1; }
+          SHIM=$(pick /usr/lib/shim/shimx64.efi.signed /usr/lib/shim/shimx64.efi.signed.latest /usr/lib/shim/shimx64.efi) || true
+          SHIM_MM=$(pick /usr/lib/shim/mmx64.efi.signed /usr/lib/shim/mmx64.efi) || true
+          SGRUB=$(pick /usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed /usr/lib/grub/x86_64-efi-signed/grubx64.efi) || true
+          """
+          for d in ("debian", "ubuntu"):
+              p = pathlib.Path(f"distros/{d}/scripts/20-image.sh")
+              s = p.read_text()
+              assert OLD in s, p
+              p.write_text(s.replace(OLD, NEW, 1))
+              print("patched", p)
+          PY
+          bash -n distros/debian/scripts/20-image.sh
+          bash -n distros/ubuntu/scripts/20-image.sh
+          grep -c 'pick(){' distros/debian/scripts/20-image.sh distros/ubuntu/scripts/20-image.sh
+      - name: commit
+        run: |
+          set -euo pipefail
+          git config user.name Asunano
+          git config user.email 120234290+Asunano@users.noreply.github.com
+          git add -A
+          git commit -m "fix(boot): shim/signed-grub 改用固定路径探测（Ubuntu 的 .signed 是 alternatives 软链） [skip ci]"
+          git rm -q .github/workflows/sb-fix2.yml
+          git commit -m "chore(ci): 移除一次性补丁脚手架 [skip ci]"
+          git push
