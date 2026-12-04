@@ -118,6 +118,8 @@ cd distros/debian && SUITE=bookworm bash ./build.sh       # Debian 12
 - `sf-firstboot.service` 与 `99-limits.conf` 存在
 - `/usr/local/bin/sf-firstboot` 可执行
 - `sysctl net.ipv4.tcp_congestion_control` 为 `bbr`
+- `shim-signed` 提供 `/usr/lib/shim/shimx64.efi.signed`，`grub-efi-amd64-signed` 提供 `/usr/lib/grub/x86_64-efi-signed/grubx64.efi.signed`（Secure Boot 链的第一、二级）
+- `efibootmgr` 已安装（UEFI 引导项可写可查）
 
 ## CI
 
