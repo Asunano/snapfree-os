@@ -43,13 +43,19 @@ jobs:
             MIRROR_AUTO=1 SWAP_MODE=auto \
             WITH_DOCKER=0 WITH_OPS=1 WITH_QGA=1 WITH_FIRMWARE=0 \
             bash ./scripts/10-rootfs.sh 2>&1 | tee rootfs.log
-          echo "=== 所有 shim / signed grub / efibootmgr 相关文件 ==="
-          tar -tavf work/rootfs.tar 2>/dev/null | grep -iE 'shim|signed|efibootmgr' | head -40 || true
-          echo "=== dpkg 里这三个包的状态 ==="
-          tar -xOf work/rootfs.tar ./var/lib/dpkg/status 2>/dev/null |
-            awk '/^Package: /{p=$2} p=="shim-signed"||p=="grub-efi-amd64-signed"||p=="efibootmgr"{if(/^(Package|Status|Version):/)print} ' | head -20 || true
-          echo "=== x86_64-efi-signed 目录 ==="
-          tar -tf work/rootfs.tar 2>/dev/null | grep -E 'x86_64-efi-signed|/shim/' | head -20 || true
+          {
+            echo "### 1) shim / signed / efibootmgr 相关文件"
+            tar -tf work/rootfs.tar 2>/dev/null | grep -iE 'shim|signed|efibootmgr' | head -40 || true
+            echo "### 2) dpkg info 列表文件"
+            for p in shim-signed grub-efi-amd64-signed efibootmgr; do
+              echo "--- $p.list"
+              tar -xOf work/rootfs.tar "./var/lib/dpkg/info/$p.list" 2>/dev/null | grep -iE 'efi|shim' | head -10 || echo "(无该包)"
+            done
+            echo "### 3) dpkg status 状态"
+            tar -xOf work/rootfs.tar ./var/lib/dpkg/status 2>/dev/null |
+              awk 'BEGIN{RS="";FS="\n"} /^Package: (shim-signed|grub-efi-amd64-signed|efibootmgr)$/ {for(i=1;i<=NF;i++) if($i ~ /^(Package|Status|Version):/) print $i}' || true
+          } > probe.txt
+          cat probe.txt
 
       - name: 回贴结果到 issue
         if: always()
@@ -58,10 +64,13 @@ jobs:
         run: |
           set +e
           {
-            echo "**diag2 ubuntu-24.04 rootfs 探测**：${{ steps.probe.outcome }}（run ${{ github.run_id }}）"
+            echo "**diag3 ubuntu-24.04 rootfs 探测**：${{ steps.probe.outcome }}（run ${{ github.run_id }}）"
             echo
             echo '```'
-            tail -c 5000 distros/ubuntu/rootfs.log 2>/dev/null
+            cat distros/ubuntu/probe.txt 2>/dev/null | head -c 4000
+            echo
+            echo "--- rootfs.log 尾部 ---"
+            tail -c 1200 distros/ubuntu/rootfs.log 2>/dev/null
             echo '```'
           } > /tmp/c.md
           gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -F body=@/tmp/c.md
