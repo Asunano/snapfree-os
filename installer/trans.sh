@@ -2176,6 +2176,11 @@ EOF
         )
     fi
 
+    # hostname
+    if [ -n "$hostname" ]; then
+        nix_hostname="networking.hostName = \"$hostname\";"
+    fi
+
     if is_tencent_cloud; then
         # 不能用 /bin/sh 和 /bin/echo
         # /nix/store/84akrjvm0clyjkwx3agr03j2iz1w4kxi-initrd-udev-rules/99-local.rules (origin unknown) contains references to /bin/sh and /bin/echo.
@@ -2194,9 +2199,10 @@ EOF
     # TODO: 准确匹配网卡，添加 udev 或者直接配置 networkd 匹配 mac
     create_nixos_network_config /tmp/nixos_network_config.nix
 
-    del_empty_lines <<EOF | add_space 2 | add_newline both |
+    del_empty_lines <<EOF | add_space 2 | add_newline both | insert_into_file /os/etc/nixos/configuration.nix before "networking.hostName" -F
 ############### Add by reinstall.sh ###############
 $nix_bootloader
+$nix_hostname
 $nix_swap
 $nix_substituters
 boot.kernelParams = [ $(get_ttys console= | quote_word) ];
@@ -2207,12 +2213,6 @@ $nix_udev_rules
 $(cat /tmp/nixos_network_config.nix)
 ###################################################
 EOF
-        # 用户指定主机名：注释掉 nixos-generate-config 的默认值，避免重复定义
-        if [ -n "$hostname" ]; then
-            sed -i 's/^[[:space:]]*networking\.hostName[[:space:]]*=.*/# networking.hostName set by reinstall.sh/' \
-                /os/etc/nixos/configuration.nix
-        fi
-        insert_into_file /os/etc/nixos/configuration.nix before "networking.hostName" -F
 
     # 修改 hardware-configuration.nix
     # 在 vultr efi 机器上，nixos-generate-config 不会添加 virtio_pci
@@ -8887,11 +8887,14 @@ get_ubuntu_kernel_flavor() {
     *)
         # 只有 x86_64 有 vmware 内核
         # 22.04 在 proposed 里面，我们不使用
-        # 24.04 在 main 里面
-        # 26.04 目前没有
+        # 24.04/26.04 在 main 里面
+        # 26.10 目前没有
         # https://pkgs.org/download/linux-image-vmware
         # https://packages.ubuntu.com/linux-image-vmware
-        if is_virt_contains vmware && [ "$releasever" = 24.04 ] && [ "$(uname -m)" = x86_64 ]; then
+        if is_virt_contains vmware &&
+            is_ubuntu_lts &&
+            [ "$(echo "$releasever" | cut -d. -f1)" -ge 24 ] &&
+            [ "$(uname -m)" = x86_64 ]; then
             echo vmware
         elif is_virt; then
             echo virtual$hwe_suffix
