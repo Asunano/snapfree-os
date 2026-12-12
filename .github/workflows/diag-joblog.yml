@@ -1,5 +1,5 @@
 name: diag-joblog
-# 一次性：把指定 job 的运行日志写进本运行的 Summary（Summary 页面公开可读）
+# 一次性：把指定 job 的运行日志回贴到 issue #1（issue 评论公开可读，日志页需登录）
 on:
   push:
     paths:
@@ -7,24 +7,29 @@ on:
   workflow_dispatch:
 permissions:
   actions: read
+  issues: write
   contents: read
 jobs:
   dump:
     runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: fetch job log
+      - name: fetch and post
         run: |
           set -uo pipefail
-          curl -sSL -H "Authorization: Bearer ${{ github.token }}" \
-            "https://api.github.com/repos/${{ github.repository }}/actions/jobs/150577506423/logs" -o /tmp/job.log
-          echo "bytes: $(wc -c < /tmp/job.log)"
+          gh api "repos/${{ github.repository }}/actions/jobs/150577506423/logs" > /tmp/job.log 2>/tmp/err.txt
+          rc=$?
+          echo "rc=$rc bytes=$(wc -c < /tmp/job.log) err=$(head -c 300 /tmp/err.txt)"
           {
-            echo '## job 150577506423（#36 ubuntu-26.04 build）log 关键行'
+            echo "diag: job 150577506423（#36 ubuntu-26.04 build）rc=$rc bytes=$(wc -c < /tmp/job.log)"
             echo '```'
-            grep -nE 'E: |Err:|error|Error|Failed|failed|exit code|W: |Get:|Unable' /tmp/job.log | tail -80
+            head -c 1500 /tmp/err.txt
+            echo
+            echo '=== 关键行 ==='
+            grep -nE 'E: |Err:|error|Error|Failed|failed|exit code|W: |Get:|Unable|因依赖关系|无法' /tmp/job.log | tail -60
+            echo '=== 尾部 ==='
+            tail -c 6000 /tmp/job.log
             echo '```'
-            echo '## 尾部 4000 字符'
-            echo '```'
-            tail -c 4000 /tmp/job.log
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > /tmp/c.md
+          gh api -X POST "repos/${{ github.repository }}/issues/1/comments" -F body=@/tmp/c.md --jq .id
