@@ -323,4 +323,28 @@ jobs:
           git config user.email '120234290+Asunano@users.noreply.github.com'
           git add catalog/catalog.tsv
           git commit -m 'chore(catalog): 同步镜像体积与 sha256 [skip ci]'
-          git push
+          # 构建这十几分钟里 main 上可能落了别的提交，直接 push 会 non-fast-forward；
+          # 2026-12-12 的 #37 就是这样：镜像已上传成功，catalog 没回写，清单 sha256 与实际产物不符
+          ok=0
+          for i in 1 2 3 4 5; do
+            git fetch -q origin main
+            if git rebase -q origin/main; then
+              if git push -q origin HEAD:main; then ok=1; echo "catalog 已推送（第 $i 次）"; break; fi
+            else
+              git rebase --abort || true
+            fi
+            echo "回写 catalog 第 $i 次失败，5s 后重试"
+            sleep 5
+          done
+          if [ "$ok" != 1 ]; then
+            echo '[!] catalog 未能推送：清单会与已发布的产物不一致' >&2
+            exit 1
+          fi
+          git fetch -q origin main
+          want=$(sha256sum catalog/catalog.tsv | cut -d' ' -f1)
+          got=$(git show origin/main:catalog/catalog.tsv | sha256sum | cut -d' ' -f1)
+          if [ "$want" != "$got" ]; then
+            echo '[!] 远端 catalog 与本次回写不一致' >&2
+            exit 1
+          fi
+          echo 'catalog 校验：远端与本次回写一致'
