@@ -1,0 +1,30 @@
+name: diag-joblog
+# 一次性：把指定 job 的运行日志写进本运行的 Summary（Summary 页面公开可读）
+on:
+  push:
+    paths:
+      - '.github/workflows/diag-joblog.yml'
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  dump:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: fetch job log
+        run: |
+          set -uo pipefail
+          curl -sSL -H "Authorization: Bearer ${{ github.token }}" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/jobs/150577506423/logs" -o /tmp/job.log
+          echo "bytes: $(wc -c < /tmp/job.log)"
+          {
+            echo '## job 150577506423（#36 ubuntu-26.04 build）log 关键行'
+            echo '```'
+            grep -nE 'E: |Err:|error|Error|Failed|failed|exit code|W: |Get:|Unable' /tmp/job.log | tail -80
+            echo '```'
+            echo '## 尾部 4000 字符'
+            echo '```'
+            tail -c 4000 /tmp/job.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
