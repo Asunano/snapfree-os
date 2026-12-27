@@ -1,6 +1,6 @@
 # 镜像清单（唯一真源）：菜单/安装器只认这里的条目
 # 字段：id|distro|release|arch|variant|name|size|url|sha256
-ubuntu-26.04-server-snapfree|ubuntu|26.04|x86_64|server|Ubuntu 26.04 LTS 无 snap 服务器镜像|1.2G|https://github.com/Asunano/snapfree-os/releases/latest/download/ubuntu-26.04-server-snapfree-amd64.qcow2|713db980a893357335a06231f0a10d0e54880887e3156b0e3252e1ba630b64ef
-ubuntu-24.04-server-snapfree|ubuntu|24.04|x86_64|server|Ubuntu 24.04 LTS 无 snap 服务器镜像|1.1G|https://github.com/Asunano/snapfree-os/releases/latest/download/ubuntu-24.04-server-snapfree-amd64.qcow2|446e4d633980e62dd1d87f7b1a0faf07a03dfb1e74729794933236cd6f89e85d
-debian-13-server-snapfree|debian|13|x86_64|server|Debian 13 (trixie) 纯净服务器镜像|382M|https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server-snapfree-amd64.qcow2|adf36792b1b99cf9af6e954e1118c39ca6b5f022f57dae56afcd74e296c2fd7f
-debian-12-server-snapfree|debian|12|x86_64|server|Debian 12 (bookworm) 纯净服务器镜像|429M|https://github.com/Asunano/snapfree-os/releases/latest/download/debian-12-server-snapfree-amd64.qcow2|00bcc0541066d764512fedc4af57d132786487b592b18dd782a4aee4a67c9e96
+ubuntu-26.04-server-snapfree|ubuntu|26.04|x86_64|server|Ubuntu 26.04 LTS 无 snap 服务器镜像|1.2G|https://github.com/Asunano/snapfree-os/releases/latest/download/ubuntu-26.04-server-snapfree-amd64.qcow2|9849573cc245df168dcde9b59f11893fb4e58e64ed1187b96dbb231e7c5da3b0
+ubuntu-24.04-server-snapfree|ubuntu|24.04|x86_64|server|Ubuntu 24.04 LTS 无 snap 服务器镜像|1.1G|https://github.com/Asunano/snapfree-os/releases/latest/download/ubuntu-24.04-server-snapfree-amd64.qcow2|bfa539e6c920b8d1c752d7c38e717041189a7d500cfa7e0ed2351fb115056429
+debian-13-server-snapfree|debian|13|x86_64|server|Debian 13 (trixie) 纯净服务器镜像|382M|https://github.com/Asunano/snapfree-os/releases/latest/download/debian-13-server-snapfree-amd64.qcow2|b5d2b589d84714bfc83954c88296bbf6979458a3f27e2864a505a893d1aa1fa2
+debian-12-server-snapfree|debian|12|x86_64|server|Debian 12 (bookworm) 纯净服务器镜像|428M|https://github.com/Asunano/snapfree-os/releases/latest/download/debian-12-server-snapfree-amd64.qcow2|e4893736c01a2207cff5bb7929a663660a3329eeaa65ffbe6cc516a1c3e95b1e
