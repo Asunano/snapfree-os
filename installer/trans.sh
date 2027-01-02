@@ -1771,7 +1771,7 @@ install_alpine() {
             # 找到 features=" 开头的行，将最后的"改成 pci-hyperv"
             sed -i '/features="/s/"$/ pci-hyperv"/' /os/etc/mkinitfs/mkinitfs.conf
         fi
-        chroot /os mkinitfs -k "$(basename /os/lib/modules/*-*)"
+        chroot /os mkinitfs "$(basename /os/lib/modules/*-*)"
     fi
 
     # 安装到硬盘后才安装各种应用
@@ -2259,6 +2259,9 @@ EOF
     # 第二次运行就正常了
     set -- nixos-install --root /os --no-root-passwd -j "$threads"
     "$@" || "$@"
+
+    # 安装系统后多了一个没用的 /os/os 文件夹，删除它
+    rm -rf /os/os
 
     # 设置密码
     if ! is_need_set_ssh_keys; then
@@ -3753,6 +3756,14 @@ get_image_state() {
     fi
 }
 
+change_var_in_bat() {
+    local var_name=$1
+    local var_value=$2
+    local file=$3
+
+    sed -Ei "s|(set $var_name=)(.*)(\r?)$|\1$var_value\3|i" "$file"
+}
+
 modify_windows() {
     local os_dir=$1
     info "Modify Windows"
@@ -3789,7 +3800,9 @@ modify_windows() {
     # 3. 合并分区
     # 可能 unattend.xml 已经设置了ExtendOSPartition，不过运行resize没副作用
     download $confhome/windows-resize.bat $os_dir/windows-resize.bat
-    sed -i "s/@installer_part_label@/$INSTALLER_PART_LABEL/gi" $os_dir/windows-resize.bat
+    if [ "$distro" = windows ]; then
+        change_var_in_bat installer_part_label "$INSTALLER_PART_LABEL" $os_dir/windows-resize.bat
+    fi
     bats="$bats windows-resize.bat"
 
     # 4. 网络设置
@@ -4643,18 +4656,9 @@ modify_os_on_disk() {
                     if ! { mount_ntfs /dev/$part /os &&
                         mount | grep -w 'on /os type' | grep -wq rw; }; then
                         # 显示警告
-                        warn "Can't normally mount windows partition /dev/$part as rw."
                         # 同时匹配 ntfs, ntfs-3g, ntfs3
                         dmesg | grep -F ntfs | grep -F "$part" || true
-                        # 有可能 fallback 挂载成 ro, 因此先取消挂载
-                        if mount | grep -wq 'on /os type'; then
-                            umount /os
-                        fi
-                        # 尝试修复并强制挂载
-                        apk add ntfs-3g-progs
-                        ntfsfix /dev/$part
-                        apk del ntfs-3g-progs
-                        mount_ntfs /dev/$part /os
+                        error_and_exit "Can't mount windows partition /dev/$part as rw."
                     fi
                     # 获取版本号，其他地方会用到
                     get_windows_version_from_windows_drive /os
@@ -9055,7 +9059,7 @@ set_max_sectors_kb_for_tencent_cloud_persist() {
             chroot $os_dir mkinitcpio -P
         # alpine
         elif is_have_cmd_on_disk $os_dir mkinitfs; then
-            chroot $os_dir mkinitfs
+            chroot $os_dir mkinitfs "$(basename $os_dir/lib/modules/*-*)"
         fi
 
         # swap off
